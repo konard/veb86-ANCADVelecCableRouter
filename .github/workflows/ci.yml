@@ -26,6 +26,9 @@ jobs:
       - name: Run the sample drawing through the whole pipeline
         timeout-minutes: 3
         run: dotnet run --project examples/VelecCableRouter.Sample -c Release -- artifacts/sample
+      - name: Test the release publishing script (HTTP 500 retries, draft resume, idempotency)
+        timeout-minutes: 2
+        run: bash scripts/test-publish-release.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -111,23 +114,15 @@ jobs:
       TAG: v${{ needs.windows-build.outputs.version }}
       VERSION: ${{ needs.windows-build.outputs.version }}
     steps:
-      - name: Check whether the release already exists
-        id: check
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "Release $TAG already exists; bump <Version> in Directory.Build.props and AppVersion in installer_acad/PackageContents.xml to publish a new one."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
       - name: Download release archives
-        if: steps.check.outputs.publish == 'true'
         uses: actions/download-artifact@v4
         with:
           name: release-archives
           path: dist
-      - name: Create release
-        if: steps.check.outputs.publish == 'true'
+      - name: Publish release (tag, draft, assets, publish; retries transient GitHub errors such as HTTP 500)
         run: |
           cat > notes.md <<EOF
           ## ANCADVelecCableRouter $VERSION
@@ -140,7 +135,4 @@ jobs:
 
           Команды: \`VELEC_BUILD_CABLES\`, \`VELEC_CLEAR_DEBUG\`. Контрольные суммы SHA256 — в \`release-manifest.txt\`.
           EOF
-          gh release create "$TAG" dist/* \
-            --target "$GITHUB_SHA" \
-            --title "ANCADVelecCableRouter $VERSION" \
-            --notes-file notes.md
+          bash scripts/publish-release.sh "$TAG" "$GITHUB_SHA" "ANCADVelecCableRouter $VERSION" notes.md dist/*

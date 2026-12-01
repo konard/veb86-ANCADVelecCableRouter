@@ -54,6 +54,11 @@ ANCADVelecCableRouter.bundle\
 2. Слейте изменения в `main`: workflow `Build and test` соберёт плагин, упакует и проверит архивы, проверит
    `install.cmd`/`uninstall.cmd` и опубликует выпуск `v<версия>` (если его ещё нет). Выпуск также можно
    создать тегом `v<версия>` или ручным запуском workflow.
+3. Публикацию выполняет `scripts/publish-release.sh`: сначала создаёт тег `v<версия>`, затем черновик выпуска,
+   загружает архивы и только после этого публикует выпуск. Временные ошибки GitHub (HTTP 5xx, 429, сетевые)
+   повторяются автоматически; если выпуск всё же не опубликован, достаточно перезапустить workflow — скрипт
+   продолжит с оставшегося черновика и не создаст дубликат. Если тег уже указывает на другой коммит, публикация
+   останавливается с понятной ошибкой.
 
 Локально (PowerShell 7, Windows или Linux):
 
@@ -61,6 +66,10 @@ ANCADVelecCableRouter.bundle\
 ./scripts/package-release.ps1          # сборка и архивы в release/v<версия>/
 ./scripts/test-release-package.ps1     # проверка состава архивов, PackageContents.xml и DLL
 ./scripts/test-manual-install.ps1      # только Windows: install.cmd/uninstall.cmd во временном %APPDATA%
+```
+
+```bash
+bash scripts/test-publish-release.sh   # публикация выпуска на имитации gh: HTTP 500, черновики, повторный запуск
 ```
 
 ## Сборка и тесты
