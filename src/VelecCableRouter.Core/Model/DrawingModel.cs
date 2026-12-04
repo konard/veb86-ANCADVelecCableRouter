@@ -22,7 +22,7 @@ namespace VelecCableRouter.Core.Model
         /// <summary>Segment number inside the source polyline (0 for a Line).</summary>
         public int Index { get; }
 
-        /// <summary>NMO_Name of the superline (cable system), e.g. "ОПС".</summary>
+        /// <summary>Name of the superline (cable system), from SL_Name or NMO_Name, e.g. "ОПС".</summary>
         public string Name { get; }
 
         public Point2D Start { get; }
@@ -84,7 +84,7 @@ namespace VelecCableRouter.Core.Model
 
         public string Handle { get; }
 
-        /// <summary>NMO_Name, e.g. "ППК-1" or "ИП-1.1".</summary>
+        /// <summary>Stored or calculated NMO_Name, e.g. "ППК-1" or "ИП-1.1".</summary>
         public string? Name { get; }
 
         /// <summary>CONNECTOR_POINT/CONNECTOR_SQUARE world point or the insertion point (Z = 0).</summary>

@@ -33,8 +33,44 @@ namespace VelecCableRouter.Core.Tests
             Assert.Empty(model.Segments);
             var warning = Assert.Single(model.Diagnostics);
             Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+            Assert.Contains("SL_Name", warning.Message);
             Assert.Contains("NMO_Name", warning.Message);
             Assert.Equal("A1", warning.Handle);
+        }
+
+        [Theory]
+        [InlineData(" СВН ", "СВН")]
+        [InlineData("  ", "ОПС")]
+        public void RouteName_PrefersSlNameAndFallsBackToNmoName(string slName, string expected)
+        {
+            var xdata = SuperLineXData("ОПС");
+            xdata.AddRange(new[] { XDataValue.Str("sl_name"), XDataValue.Str(slName) });
+
+            var model = DrawingModelReader.Read(new[] { RawEntity.Line("A1", P(0, 0), P(10, 0), xdata) });
+
+            Assert.Equal(expected, Assert.Single(model.Segments).Name);
+            Assert.Empty(model.Diagnostics);
+        }
+
+        [Theory]
+        [InlineData("OtherRoute", " superline ", true)]
+        [InlineData("", "SuperLine", true)]
+        [InlineData("SuperLine", "Device", true)]
+        [InlineData("Cable", "SuperLine", false)]
+        [InlineData("OtherRoute", "Other", false)]
+        public void RouteRole_RespectsRoutingTemplatesAndStoredSystemType(string template, string systemType, bool isRoute)
+        {
+            var xdata = Header(template);
+            xdata.AddRange(new[]
+            {
+                XDataValue.Str("SystemType"), XDataValue.Str(systemType),
+                XDataValue.Str("SL_Name"), XDataValue.Str("СВН"),
+            });
+
+            var model = DrawingModelReader.Read(new[] { RawEntity.Line("A1", P(0, 0), P(10, 0), xdata) });
+
+            Assert.Equal(isRoute, model.Segments.Any());
+            Assert.Empty(model.Diagnostics);
         }
 
         [Fact]
@@ -96,6 +132,33 @@ namespace VelecCableRouter.Core.Tests
             Assert.Equal("ЩР-1", device.Connections[0].HeadDeviceName);
             Assert.Equal("ОПС", device.Connections[1].SuperLineName);
             Assert.Equal("2", device.Connections[1].GroupName);
+        }
+
+        [Fact]
+        public void Device_ReadsEachSchemaConnectionAndKeepsStoredName()
+        {
+            var xdata = Header("CustomDevice");
+            xdata.AddRange(new[]
+            {
+                XDataValue.Str("SYSTEMTYPE"), XDataValue.Str("Device"),
+                XDataValue.Str("NMO_Name"), XDataValue.Str("ИП-1"),
+                XDataValue.Str("NMO_BaseName"), XDataValue.Str("Другой"),
+                XDataValue.Str("conn_12_SL"), XDataValue.Str("ЭС"),
+                XDataValue.Str("conn_12_HeadDev"), XDataValue.Str("ЩР-1"),
+                XDataValue.Str("conn_12_HeadGroup"), XDataValue.Str("Гр.3"),
+                XDataValue.Str("CONN_2_SL"), XDataValue.Str("ОПС"),
+                XDataValue.Str("conn_2_HeadDev"), XDataValue.Str("ППК-1"),
+                XDataValue.Str("conn_2_HeadGroup"), XDataValue.Int16(2),
+                XDataValue.Str("spec_1_SL"), XDataValue.Str("Служебное поле"),
+                XDataValue.Str("conn_9999999999_SL"), XDataValue.Str("Некорректный индекс"),
+            });
+
+            var model = DrawingModelReader.Read(new[] { RawEntity.Block("B1", P(0, 0), xdata) });
+
+            var device = Assert.Single(model.Devices);
+            Assert.Equal("ИП-1", device.Name);
+            Assert.Equal(new[] { "ОПС/ППК-1/2", "ЭС/ЩР-1/Гр.3" }, device.Connections.Select(c => c.ToString()));
+            Assert.Empty(model.Diagnostics);
         }
 
         [Fact]

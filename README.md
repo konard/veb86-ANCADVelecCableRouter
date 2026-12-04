@@ -129,16 +129,21 @@ dotnet run --project examples/VelecCableRouter.Sample -- sample-output
 
 ## Входные данные
 
-* **Трасса (SuperLine)** — `Line`, `Polyline` или `Polyline2d` с `TEMPLATE = SuperLine` и `NMO_Name`
-  (имя суперлинии). Полилиния разбивается на отрезки (замкнутая — с замыкающим). Объект без `NMO_Name`
-  игнорируется с предупреждением; дуги заменяются хордами с предупреждением.
-* **Устройство (Device)** — `BlockReference` с `TEMPLATE = Device`. Подключения — повторяющиеся поля
-  `conn_<n>_SuperLine`, `conn_<n>_HeadDevice`, `conn_<n>_Group` (допускаются и `..._SuperLineName`,
-  `..._HeadDeviceName`, `..._GroupName`) и/или скалярные `SuperLineName`, `HeadDeviceName`, `GroupName`.
+* **Трасса (SuperLine)** — `Line`, `Polyline` или `Polyline2d`. Имя трассы берётся из `SL_Name`,
+  при пустом значении — из `NMO_Name`. Полилиния разбивается на отрезки (замкнутая — с замыкающим).
+  Объект без имени пропускается с предупреждением. Дуги заменяются хордами с предупреждением.
+* **Устройство (Device)** — `BlockReference`. При отсутствии заполненного `NMO_Name` обозначение
+  составляется из `NMO_Prefix`, `NMO_BaseName`, `NMO_Suffix` и `NMO_Affix`, как в схеме палитры.
+  Подключения читаются из `conn_<n>_SL`, `conn_<n>_HeadDev`, `conn_<n>_HeadGroup`. Также поддерживаются
+  `conn_<n>_SuperLine`, `conn_<n>_HeadDevice`, `conn_<n>_Group` (в том числе варианты с суффиксом `Name`)
+  и скалярные `SuperLineName`, `HeadDeviceName`, `GroupName`.
   Точка подключения — мировая координата вложенного блока `CONNECTOR_POINT`/`CONNECTOR_SQUARE`, атрибута
   с таким тегом или точки на слое с таким именем (рекурсивный поиск по определению блока с учётом
   `BlockTransform`), иначе `BlockReference.Position`; Z отбрасывается. Необязательные `RiserName` и
   `Elevation` описывают стояк.
+* Для `TEMPLATE = SuperLine`, `Device` или `Cable` роль задаёт сам шаблон. Для других шаблонов
+  роль задаёт сохранённый `SYSTEMTYPE`. Шаблон `VCAM` из схемы палитры по умолчанию имеет роль `Device`,
+  в том числе когда `SYSTEMTYPE` ещё не записан в XDATA.
 * Формат XDATA определяется как в acadPaletteSetXDATA: нет секции — объект не участвует; v1 (без `(1070 . 2)`) —
   предупреждение, объект не читается; версия > 2 — читается с предупреждением. Идентификаторы
   регистронезависимы.

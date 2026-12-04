@@ -28,7 +28,7 @@ namespace VelecCableRouter.Core.Model
     public static class GraphParticipantFilter
     {
         /// <summary>
-        /// A segment takes part when its NMO_Name equals the superline name. A device takes part when
+        /// A segment takes part when its route name equals the superline name. A device takes part when
         /// <list type="bullet">
         /// <item>one of its connections refers to the superline, or</item>
         /// <item>it is the head device (HeadDeviceName) of a connection to the superline, or</item>

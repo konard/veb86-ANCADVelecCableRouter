@@ -121,7 +121,7 @@ namespace VelecCableRouter.Core
 
                 if (routing.Groups.Count == 0)
                 {
-                    diagnostics.Add(Diagnostic.Warning("Нет устройств с HeadDeviceName для этой суперлинии: кабели не построены."));
+                    diagnostics.Add(Diagnostic.Warning("Для этой суперлинии нет подключений с именем головного устройства: кабели не построены."));
                 }
 
                 reports.Add(new SuperLineReport(name, graph, routing.Groups, cables, diagnostics));
@@ -129,7 +129,7 @@ namespace VelecCableRouter.Core
 
             if (names.Count == 0)
             {
-                global.Add(Diagnostic.Warning("В выделении нет трасс (TEMPLATE = SuperLine) с NMO_Name."));
+                global.Add(Diagnostic.Warning("В выделении нет трасс (SuperLine) с SL_Name или NMO_Name."));
             }
 
             return new CableBuildResult(model, reports, global);

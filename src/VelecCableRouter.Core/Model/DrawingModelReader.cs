@@ -42,12 +42,13 @@ namespace VelecCableRouter.Core.Model
                     continue;
                 }
 
-                if (record.IsTemplate(BobrovXData.TemplateSuperLine))
+                var role = GetRoutingRole(record);
+                if (string.Equals(role, BobrovXData.TemplateSuperLine, StringComparison.OrdinalIgnoreCase))
                 {
                     AddWarnings(record, entity, diagnostics);
                     ReadSuperLine(entity, record, segments, diagnostics);
                 }
-                else if (record.IsTemplate(BobrovXData.TemplateDevice))
+                else if (string.Equals(role, BobrovXData.TemplateDevice, StringComparison.OrdinalIgnoreCase))
                 {
                     AddWarnings(record, entity, diagnostics);
                     ReadDevice(entity, record, devices, diagnostics);
@@ -57,9 +58,20 @@ namespace VelecCableRouter.Core.Model
             return new DrawingModel(segments, devices, diagnostics);
         }
 
+        private static string? GetRoutingRole(BobrovXDataRecord record)
+        {
+            if (record.IsTemplate(BobrovXData.TemplateSuperLine) || record.IsTemplate(BobrovXData.TemplateDevice) ||
+                record.IsTemplate(BobrovXData.TemplateCable))
+            {
+                return record.GetText(BobrovXData.TemplateKey);
+            }
+
+            // The palette can show the VCAM template default without writing SYSTEMTYPE to the drawing.
+            return record.GetText("SYSTEMTYPE") ?? (record.IsTemplate("VCAM") ? BobrovXData.TemplateDevice : null);
+        }
+
         /// <summary>
-        /// Reads device connections: repeat items <c>&lt;prefix&gt;_&lt;n&gt;_SuperLine</c>/<c>_HeadDevice</c>/<c>_Group</c>
-        /// (the <c>...Name</c> spellings are accepted too) and the scalar fields SuperLineName/HeadDeviceName/GroupName.
+        /// Reads <c>conn_&lt;n&gt;_SL</c>/<c>_HeadDev</c>/<c>_HeadGroup</c> and the original repeat and scalar fields.
         /// Connections without a superline name are skipped; duplicates are merged.
         /// </summary>
         public static IReadOnlyList<DeviceConnection> ReadConnections(BobrovXDataRecord record, ICollection<string>? warnings = null)
@@ -74,16 +86,17 @@ namespace VelecCableRouter.Core.Model
                     continue;
                 }
 
-                var field = ConnectionField(match.Groups["field"].Value);
-                if (field == null)
+                var prefix = match.Groups["prefix"].Value;
+                var field = ConnectionField(prefix, match.Groups["field"].Value);
+                if (field == null || !int.TryParse(match.Groups["index"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
                 {
                     continue;
                 }
 
-                var key = match.Groups["prefix"].Value + "_" + int.Parse(match.Groups["index"].Value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+                var key = prefix + "_" + index.ToString(CultureInfo.InvariantCulture);
                 if (!items.TryGetValue(key, out var item))
                 {
-                    item = new RepeatItem(match.Groups["prefix"].Value, int.Parse(match.Groups["index"].Value, CultureInfo.InvariantCulture));
+                    item = new RepeatItem(prefix, index);
                     items.Add(key, item);
                     order.Add(key);
                 }
@@ -136,24 +149,26 @@ namespace VelecCableRouter.Core.Model
         private const string HeadField = "HeadDevice";
         private const string GroupField = "Group";
 
-        private static string? ConnectionField(string field)
+        private static string? ConnectionField(string prefix, string field)
         {
-            if (field.Equals("SuperLine", StringComparison.OrdinalIgnoreCase) || field.Equals("SuperLineName", StringComparison.OrdinalIgnoreCase))
+            var isConn = prefix.Equals("conn", StringComparison.OrdinalIgnoreCase);
+            switch (field.ToUpperInvariant())
             {
-                return SuperLineField;
+                case "SUPERLINE":
+                case "SUPERLINENAME":
+                case "SL" when isConn:
+                    return SuperLineField;
+                case "HEADDEVICE":
+                case "HEADDEVICENAME":
+                case "HEADDEV" when isConn:
+                    return HeadField;
+                case "GROUP":
+                case "GROUPNAME":
+                case "HEADGROUP" when isConn:
+                    return GroupField;
+                default:
+                    return null;
             }
-
-            if (field.Equals("HeadDevice", StringComparison.OrdinalIgnoreCase) || field.Equals("HeadDeviceName", StringComparison.OrdinalIgnoreCase))
-            {
-                return HeadField;
-            }
-
-            if (field.Equals("Group", StringComparison.OrdinalIgnoreCase) || field.Equals("GroupName", StringComparison.OrdinalIgnoreCase))
-            {
-                return GroupField;
-            }
-
-            return null;
         }
 
         private static void AddDistinct(List<DeviceConnection> connections, DeviceConnection connection)
@@ -183,10 +198,10 @@ namespace VelecCableRouter.Core.Model
             }
 
             var first = entity.Vertices.Count > 0 ? entity.Vertices[0] : (Point2D?)null;
-            var name = record.GetText(BobrovXData.NameKey);
+            var name = record.GetText("SL_Name") ?? record.GetText(BobrovXData.NameKey);
             if (name == null)
             {
-                diagnostics.Add(Diagnostic.Warning("Отрезок трассы без NMO_Name игнорирован.", entity.Handle, first));
+                diagnostics.Add(Diagnostic.Warning("Отрезок трассы без имени (SL_Name или NMO_Name) пропущен.", entity.Handle, first));
                 return;
             }
 
@@ -228,7 +243,7 @@ namespace VelecCableRouter.Core.Model
 
             var warnings = new List<string>();
             var connections = ReadConnections(record, warnings);
-            var name = record.GetText(BobrovXData.NameKey);
+            var name = ReadDeviceName(record);
             var device = new DeviceInfo(entity.Handle, name, entity.Connector ?? entity.Insertion.Value, entity.Insertion.Value, connections)
             {
                 Extents = entity.Extents,
@@ -252,6 +267,20 @@ namespace VelecCableRouter.Core.Model
             }
 
             devices.Add(device);
+        }
+
+        private static string? ReadDeviceName(BobrovXDataRecord record)
+        {
+            var name = record.GetText(BobrovXData.NameKey);
+            if (name != null)
+            {
+                return name;
+            }
+
+            // Match the palette formula, preserving spaces between individual name components.
+            var calculatedName = string.Concat(record.GetString("NMO_Prefix"), record.GetString("NMO_BaseName"),
+                record.GetString("NMO_Suffix"), record.GetString("NMO_Affix")).Trim();
+            return calculatedName.Length > 0 ? calculatedName : null;
         }
 
         private sealed class RepeatItem

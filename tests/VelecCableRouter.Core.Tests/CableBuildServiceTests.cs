@@ -41,6 +41,48 @@ namespace VelecCableRouter.Core.Tests
         }
 
         [Fact]
+        public void SchemaFromIssue6_BuildsCableFromPaletteFields()
+        {
+            var routeXData = Header("SuperLine");
+            routeXData.AddRange(new[] { XDataValue.Str("SL_Name"), XDataValue.Str("СВН") });
+            var headXData = Header("VCAM");
+            headXData.AddRange(new[]
+            {
+                XDataValue.Str("NMO_Prefix"), XDataValue.Str("Шкаф "),
+                XDataValue.Str("NMO_BaseName"), XDataValue.Str("СВН"),
+                XDataValue.Str("NMO_Suffix"), XDataValue.Str("-01"),
+                XDataValue.Str("NMO_Affix"), XDataValue.Str(".А"),
+            });
+            var cameraXData = Header("VCAM");
+            cameraXData.AddRange(new[]
+            {
+                XDataValue.Str("SYSTEMTYPE"), XDataValue.Str("Device"),
+                XDataValue.Str("NMO_BaseName"), XDataValue.Str("Камера-1"),
+                XDataValue.Str("conn_1_SL"), XDataValue.Str("СВН"),
+                XDataValue.Str("conn_1_HeadDev"), XDataValue.Str("Шкаф СВН-01.А"),
+                XDataValue.Str("conn_1_HeadGroup"), XDataValue.Str("Гр.1"),
+            });
+            var start = P(33319.661, 20013.493);
+            var end = P(33349.661, 20013.493);
+
+            var result = CableBuildService.Build(new[]
+            {
+                RawEntity.Line("108E", start, end, routeXData),
+                RawEntity.Block("108F", start, headXData),
+                RawEntity.Block("1090", end, cameraXData),
+            });
+
+            var report = Assert.Single(result.SuperLines);
+            var cable = Assert.Single(report.Cables);
+            Assert.Equal("СВН", cable.SuperLineName);
+            Assert.Equal("Шкаф СВН-01.А", cable.HeadDeviceName);
+            Assert.Equal("Гр.1", cable.GroupName);
+            Assert.Equal(new[] { start, end }, cable.Points);
+            Assert.Empty(result.Diagnostics);
+            Assert.Empty(report.Diagnostics);
+        }
+
+        [Fact]
         public void CableXData_FollowsContract()
         {
             var cable = CableBuildService.Build(TwoSuperLines()).Cables.First();
