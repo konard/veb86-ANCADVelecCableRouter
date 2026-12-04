@@ -11,7 +11,7 @@
     AutodeskProduct="AutoCAD"
     ProductType="Application"
     Name="ANCADVelecCableRouter"
-    AppVersion="0.2.0"
+    AppVersion="0.2.1"
     Description="Автоматическая трассировка кабелей по трассам (SuperLine) с XDATA BobrovXDATA v2"
     Author="veb86"
     ProductCode="{9a921531-c473-4922-a924-cde83f5f1942}"
