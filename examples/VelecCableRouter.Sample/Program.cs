@@ -92,7 +92,7 @@ foreach (var line in report)
 var xdataDump = new StringBuilder();
 foreach (var cable in result.Cables)
 {
-    var values = BobrovXData.BuildCable(cable.SuperLineName, cable.HeadDeviceName, cable.GroupName, Guid.NewGuid());
+    var values = BobrovXData.BuildCable(cable, Guid.NewGuid());
     xdataDump.AppendLine("Кабель " + string.Join(" → ", cable.Points));
     foreach (var value in values)
     {

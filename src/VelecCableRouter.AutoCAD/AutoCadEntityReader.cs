@@ -15,6 +15,31 @@ namespace VelecCableRouter.AutoCAD
     /// </summary>
     internal static class AutoCadEntityReader
     {
+        public static bool HasCableTemplate(Transaction transaction, Database database)
+        {
+            DBObject current = transaction.GetObject(database.NamedObjectsDictionaryId, OpenMode.ForRead);
+            foreach (var key in new[] { "VELEC", "TEMPLATES", BobrovXData.TemplateCable })
+            {
+                if (!(current is DBDictionary dictionary) || !dictionary.Contains(key))
+                {
+                    return false;
+                }
+
+                current = transaction.GetObject(dictionary.GetAt(key), OpenMode.ForRead);
+            }
+
+            if (!(current is Xrecord record))
+            {
+                return false;
+            }
+
+            using (var data = record.Data)
+            {
+                return data != null && BobrovXData.IsCableTemplateRecord(
+                    data.AsArray().Select(v => new XDataValue(v.TypeCode, v.Value)).ToList());
+            }
+        }
+
         public static List<RawEntity> Read(Transaction transaction, IEnumerable<ObjectId> ids)
         {
             var result = new List<RawEntity>();

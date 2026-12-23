@@ -187,10 +187,25 @@ namespace VelecCableRouter.AutoCAD
             CableBuildResult result;
             using (var transaction = database.TransactionManager.StartTransaction())
             {
+                if (!AutoCadEntityReader.HasCableTemplate(transaction, database))
+                {
+                    editor.WriteMessage("\nПрокладка отменена. В чертеже нет шаблона Cable. Загрузите schemaALL.json командой VELEC_SCHEMA_IMPORT и повторите прокладку.\n");
+                    return;
+                }
+
                 var entities = AutoCadEntityReader.Read(transaction, AutoCadEntityReader.Ids(selection));
                 result = CableBuildService.Build(entities, options);
                 var writer = new DrawingWriter(database, transaction);
                 writer.EnsureRegApp();
+                var feeders = result.FeedersByHandle();
+                foreach (var entity in entities)
+                {
+                    if (feeders.Contains(entity.Handle))
+                    {
+                        writer.AddFeeders(entity, feeders[entity.Handle]);
+                    }
+                }
+
                 foreach (var cable in result.Cables)
                 {
                     writer.AddCable(cable, useSuperLineLayer);
@@ -216,6 +231,12 @@ namespace VelecCableRouter.AutoCAD
 
             if (diagnostics)
             {
+                foreach (var cable in result.Cables)
+                {
+                    editor.WriteMessage("Фидер {0}, сегмент {1}, монтаж «{2}», трассы [{3}].\n",
+                        cable.FeederName, cable.SegmentNumber, cable.MountingMethod, string.Join(", ", cable.SuperLineHandles));
+                }
+
                 editor.WriteMessage("Диагностика: {0} примитивов на слоях {1}*. Удаление: VELEC_CLEAR_DEBUG.\n", debugEntities, DebugLayers.Prefix);
             }
         }

@@ -8,6 +8,28 @@ namespace VelecCableRouter.Core.Tests
     public class BobrovXDataTests
     {
         [Fact]
+        public void CableTemplate_RequiresPaletteRecordId()
+        {
+            Assert.False(BobrovXData.IsCableTemplateRecord(Array.Empty<XDataValue>()));
+            Assert.False(BobrovXData.IsCableTemplateRecord(new[] { new XDataValue(1, "caption"), new XDataValue(300, "Cable") }));
+            Assert.True(BobrovXData.IsCableTemplateRecord(new[] { new XDataValue(2, "order"), new XDataValue(90, 2),
+                new XDataValue(1, "id"), new XDataValue(300, "Cable") }));
+        }
+
+        [Fact]
+        public void AddFeeders_PreservesTablesAndExistingNamesAndChecksSize()
+        {
+            var data = TestData.Header("SuperLine");
+            data.AddRange(new[] { XDataValue.Str("Table"), XDataValue.Control("{"),
+                XDataValue.Str("SL_VSListCable"), XDataValue.Str("nested"), XDataValue.Control("}"),
+                XDataValue.Str("SL_VSListCable"), XDataValue.Str(" A ;A;;B") });
+            var updated = BobrovXData.AddFeeders(data, new[] { "B", "C", "C" });
+            Assert.Equal(data.Take(data.Count - 1), updated.Take(updated.Count - 1));
+            Assert.Equal("A;B;C", BobrovXData.Parse(updated).GetText("SL_VSListCable"));
+            Assert.Throws<InvalidOperationException>(() => BobrovXData.AddFeeders(data, new[] { new string('Ж', 127) }));
+        }
+
+        [Fact]
         public void Parse_V2_ReadsTypedPairs()
         {
             var record = BobrovXData.Parse(new[]
@@ -107,7 +129,9 @@ namespace VelecCableRouter.Core.Tests
             Assert.Equal("ОПС", record.GetText("SuperLineName"));
             Assert.Equal("ППК-1", record.GetText("HeadDeviceName"));
             Assert.Equal("ШС1", record.GetText("GroupName"));
-            Assert.All(values.Skip(2), v => Assert.Equal(DxfCode.String, v.TypeCode));
+            Assert.Equal("ППК-1.ШС1", record.GetText("CABLE_Name"));
+            Assert.True(record.TryGet("CABLE_Segment", out var number));
+            Assert.Equal(XDataValue.Int32(1), number);
             Assert.Equal("DEVICE_ID", values[2].Value);
             Assert.Equal("TEMPLATE", values[4].Value);
         }
@@ -118,7 +142,7 @@ namespace VelecCableRouter.Core.Tests
             var longName = new string('Ж', 128); // 256 bytes in UTF-8
             Assert.Throws<ArgumentException>(() => BobrovXData.BuildCable("ОПС", longName, "ШС1", Guid.NewGuid()));
             Assert.NotNull(BobrovXData.Validate(BobrovXData.BuildCableUnchecked("ОПС", longName, "ШС1", Guid.Empty)));
-            Assert.Null(BobrovXData.Validate(BobrovXData.BuildCableUnchecked("ОПС", new string('Ж', 127), "ШС1", Guid.Empty)));
+            Assert.Null(BobrovXData.Validate(BobrovXData.BuildCableUnchecked("ОПС", new string('Ж', 127), "", Guid.Empty)));
         }
 
         [Fact]

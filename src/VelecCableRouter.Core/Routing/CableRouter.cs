@@ -34,7 +34,7 @@ namespace VelecCableRouter.Core.Routing
 
         public string MountingMethod { get; }
 
-        public string FeederName => GroupName.Length == 0 ? HeadDeviceName : HeadDeviceName + "." + GroupName;
+        public string FeederName => XData.BobrovXData.FeederName(HeadDeviceName, GroupName);
 
         public IReadOnlyList<string> SuperLineHandles { get; }
 
