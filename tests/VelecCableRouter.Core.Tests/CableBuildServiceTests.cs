@@ -57,7 +57,7 @@ namespace VelecCableRouter.Core.Tests
             });
 
             var report = Assert.Single(result.SuperLines);
-            Assert.Single(report.Groups);
+            Assert.Equal(2, Assert.Single(report.Groups).Devices.Count);
             Assert.Equal(0, report.ErrorCount);
             Assert.Equal(3, report.Cables.Count);
             Assert.All(report.Cables, cable =>
