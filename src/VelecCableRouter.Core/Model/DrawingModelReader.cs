@@ -223,7 +223,7 @@ namespace VelecCableRouter.Core.Model
                     continue;
                 }
 
-                segments.Add(new SuperLineSegment(entity.Handle, i, name, start, end, entity.Layer));
+                segments.Add(new SuperLineSegment(entity.Handle, i, name, start, end, entity.Layer, record.GetString("SL_MountingMethod") ?? string.Empty));
                 added++;
             }
 

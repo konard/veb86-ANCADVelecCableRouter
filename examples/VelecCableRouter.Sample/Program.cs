@@ -105,7 +105,7 @@ File.WriteAllText(Path.Combine(output, "plan.svg"), SvgPlan.Render(result, entit
 Console.WriteLine("Записано: " + Path.GetFullPath(output));
 
 // Self-check so that CI fails if the sample stops producing the expected result.
-var expectedCables = 5;
+var expectedCables = 6;
 var errors = result.SuperLines.Sum(s => s.ErrorCount);
 if (result.Cables.Count() != expectedCables || errors != 1)
 {

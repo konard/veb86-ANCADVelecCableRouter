@@ -65,7 +65,7 @@ namespace VelecCableRouter.Core.Tests
         }
 
         [Fact]
-        public void Branch_ContinuesStraightAndStartsNewPolylineForSideBranch()
+        public void Branch_EndsTrunkAndStartsBothChildren()
         {
             var (result, _) = Route(
                 Line("ОПС", P(0, 0), P(20, 0)),
@@ -74,8 +74,10 @@ namespace VelecCableRouter.Core.Tests
                 Device("ИП-1", P(20, 0), "ОПС", "ППК-1", "ШС1"),
                 Device("ИП-2", P(10, 10), "ОПС", "ППК-1", "ШС1"));
 
-            Assert.Equal(2, result.Cables.Count);
-            Assert.Contains(result.Cables, c => c.Points.SequenceEqual(new[] { P(0, 0), P(20, 0) }));
+            Assert.Equal(3, result.Cables.Count);
+            Assert.Equal(new[] { 1, 2, 3 }, result.Cables.Select(c => c.SegmentNumber));
+            Assert.Equal(new[] { P(0, 0), P(10, 0) }, result.Cables[0].Points);
+            Assert.Contains(result.Cables, c => c.Points.SequenceEqual(new[] { P(10, 0), P(20, 0) }));
             Assert.Contains(result.Cables, c => c.Points.SequenceEqual(new[] { P(10, 0), P(10, 10) }));
         }
 
@@ -89,6 +91,7 @@ namespace VelecCableRouter.Core.Tests
                 Device("ИП-2", P(20, 0), "ОПС", "ППК-1", "ШС2"));
 
             Assert.Equal(new[] { "ШС1", "ШС2" }, result.Groups.Select(g => g.GroupName));
+            Assert.All(result.Cables, c => Assert.Equal(1, c.SegmentNumber));
             Assert.Equal(new[] { P(0, 0), P(10, 0) }, result.Cables.Single(c => c.GroupName == "ШС1").Points);
             Assert.Equal(new[] { P(0, 0), P(20, 0) }, result.Cables.Single(c => c.GroupName == "ШС2").Points);
         }

@@ -7,7 +7,7 @@ namespace VelecCableRouter.Core.Model
     /// <summary>One straight piece of a superline (a Line or one segment of a Polyline).</summary>
     public sealed class SuperLineSegment
     {
-        public SuperLineSegment(string handle, int index, string name, Point2D start, Point2D end, string layer)
+        public SuperLineSegment(string handle, int index, string name, Point2D start, Point2D end, string layer, string mountingMethod = "")
         {
             Handle = handle;
             Index = index;
@@ -15,6 +15,7 @@ namespace VelecCableRouter.Core.Model
             Start = start;
             End = end;
             Layer = layer;
+            MountingMethod = mountingMethod;
         }
 
         public string Handle { get; }
@@ -30,6 +31,8 @@ namespace VelecCableRouter.Core.Model
         public Point2D End { get; }
 
         public string Layer { get; }
+
+        public string MountingMethod { get; }
 
         public double Length => Start.DistanceTo(End);
 
