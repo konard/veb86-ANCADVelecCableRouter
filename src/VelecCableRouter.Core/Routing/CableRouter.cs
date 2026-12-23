@@ -10,7 +10,8 @@ namespace VelecCableRouter.Core.Routing
     /// <summary>One cable polyline to create in the drawing.</summary>
     public sealed class CableRoute
     {
-        public CableRoute(string superLineName, string headDeviceName, string groupName, IReadOnlyList<Point2D> points, string? layer, IReadOnlyList<string> deviceHandles)
+        public CableRoute(string superLineName, string headDeviceName, string groupName, IReadOnlyList<Point2D> points, string? layer, IReadOnlyList<string> deviceHandles,
+            int segmentNumber = 1, string mountingMethod = "", IReadOnlyList<string>? superLineHandles = null)
         {
             SuperLineName = superLineName;
             HeadDeviceName = headDeviceName;
@@ -18,6 +19,9 @@ namespace VelecCableRouter.Core.Routing
             Points = points;
             Layer = layer;
             DeviceHandles = deviceHandles;
+            SegmentNumber = segmentNumber;
+            MountingMethod = mountingMethod;
+            SuperLineHandles = superLineHandles ?? Array.Empty<string>();
         }
 
         public string SuperLineName { get; }
@@ -25,6 +29,14 @@ namespace VelecCableRouter.Core.Routing
         public string HeadDeviceName { get; }
 
         public string GroupName { get; }
+
+        public int SegmentNumber { get; }
+
+        public string MountingMethod { get; }
+
+        public string FeederName => XData.BobrovXData.FeederName(HeadDeviceName, GroupName);
+
+        public IReadOnlyList<string> SuperLineHandles { get; }
 
         /// <summary>Simplified 2D polyline vertices (at least two).</summary>
         public IReadOnlyList<Point2D> Points { get; }
@@ -176,6 +188,7 @@ namespace VelecCableRouter.Core.Routing
                     }
                 }
 
+                var segmentNumber = 0;
                 foreach (var points in BuildPolylines(graph, tree, treeEdges))
                 {
                     var simplified = GeometryUtils.SimplifyCollinear(points.Points);
@@ -190,7 +203,8 @@ namespace VelecCableRouter.Core.Routing
                         .Select(d => d.Handle)
                         .Distinct()
                         .ToList();
-                    cables.Add(new CableRoute(participants.SuperLineName, group.HeadDeviceName, group.GroupName, simplified, points.Layer, handles));
+                    cables.Add(new CableRoute(participants.SuperLineName, group.HeadDeviceName, group.GroupName, simplified, points.Layer, handles,
+                        ++segmentNumber, points.MountingMethod, points.Handles.ToList()));
                 }
             }
 
@@ -198,8 +212,8 @@ namespace VelecCableRouter.Core.Routing
         }
 
         /// <summary>
-        /// Splits the routing tree into polylines. A polyline continues through vertices with one child; at a branch
-        /// the straightest child continues it and every other child starts a new polyline at the branch point.
+        /// Splits the routing tree into polylines. Only a single child with the same mounting method
+        /// continues the path. Device taps inherit the adjoining physical segment’s method.
         /// A riser edge ends the polyline and is not drawn: a new polyline starts after the riser.
         /// </summary>
         internal static IReadOnlyList<PolylinePath> BuildPolylines(TopologyGraph graph, ShortestPathTree tree, ISet<GraphEdge> treeEdges)
@@ -243,45 +257,37 @@ namespace VelecCableRouter.Core.Routing
                 path.Add(graph.Vertices[start]);
                 var current = start;
                 var edgeToNext = firstEdge;
-                while (edgeToNext != null)
+                while (true)
                 {
-                    var next = edgeToNext.Other(current);
-                    path.Add(graph.Vertices[next]);
-                    path.Layer ??= edgeToNext.Segment?.Layer;
-                    var incoming = graph.Vertices[next].Point - graph.Vertices[current].Point;
-                    current = next;
-                    edgeToNext = null;
-                    var physical = new List<GraphEdge>();
-                    foreach (var child in ChildrenOf(children, current))
+                    current = edgeToNext.Other(current);
+                    path.Add(graph.Vertices[current]);
+                    if (edgeToNext.Segment is SuperLineSegment segment)
                     {
-                        if (child.IsVirtualRiserEdge)
-                        {
-                            pending.Push((current, child));
-                        }
-                        else
-                        {
-                            physical.Add(child);
-                        }
+                        path.Layer ??= segment.Layer;
+                        path.MountingMethod = segment.MountingMethod;
+                        path.Handles.Add(segment.Handle);
                     }
 
-                    if (physical.Count == 0)
+                    if (!children.TryGetValue(current, out var outgoing))
                     {
                         break;
                     }
 
-                    var straightest = physical
-                        .OrderByDescending(e => Cosine(incoming, graph.Vertices[e.Other(current)].Point - graph.Vertices[current].Point))
-                        .ThenBy(e => e.Index)
-                        .First();
-                    for (var i = physical.Count - 1; i >= 0; i--)
+                    var child = outgoing[0];
+                    if (outgoing.Count == 1 && !child.IsVirtualRiserEdge &&
+                        (child.Segment == null || path.Handles.Count == 0 || child.Segment.MountingMethod == path.MountingMethod))
                     {
-                        if (physical[i] != straightest)
-                        {
-                            pending.Push((current, physical[i]));
-                        }
+                        edgeToNext = child;
+                        continue;
                     }
 
-                    edgeToNext = straightest;
+                    // Visit every branch from the junction in stable graph order.
+                    for (var i = outgoing.Count - 1; i >= 0; i--)
+                    {
+                        pending.Push((current, outgoing[i]));
+                    }
+
+                    break;
                 }
 
                 result.Add(path);
@@ -293,12 +299,6 @@ namespace VelecCableRouter.Core.Routing
         private static IEnumerable<GraphEdge> ChildrenOf(Dictionary<int, List<GraphEdge>> children, int vertex) =>
             children.TryGetValue(vertex, out var list) ? list : Enumerable.Empty<GraphEdge>();
 
-        private static double Cosine(Vector2D a, Vector2D b)
-        {
-            var length = a.Length * b.Length;
-            return length == 0 ? -1 : a.Dot(b) / length;
-        }
-
         internal sealed class PolylinePath
         {
             public List<int> Vertices { get; } = new List<int>();
@@ -306,6 +306,10 @@ namespace VelecCableRouter.Core.Routing
             public List<Point2D> Points { get; } = new List<Point2D>();
 
             public string? Layer { get; set; }
+
+            public string MountingMethod { get; set; } = string.Empty;
+
+            public HashSet<string> Handles { get; } = new HashSet<string>();
 
             public void Add(GraphVertex vertex)
             {

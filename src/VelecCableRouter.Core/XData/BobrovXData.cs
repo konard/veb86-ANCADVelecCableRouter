@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using VelecCableRouter.Core.Routing;
 
 namespace VelecCableRouter.Core.XData
 {
@@ -142,13 +143,99 @@ namespace VelecCableRouter.Core.XData
             return new BobrovXDataRecord(format, versionNumber, parameters, warnings);
         }
 
+        /// <summary>Palette NOD template Xrecords store field names as code 1 and text as code 300.</summary>
+        public static bool IsCableTemplateRecord(IReadOnlyList<XDataValue> fields)
+        {
+            for (var i = 0; i + 1 < fields.Count; i++)
+            {
+                if (fields[i].TypeCode == 1 && fields[i].AsString() == "id" && fields[i + 1].TypeCode == 300)
+                {
+                    return string.Equals(fields[i + 1].AsString(), TemplateCable, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Patch only the top-level list in a GetXDataForApplication buffer. Keep table data intact.</summary>
+        public static IReadOnlyList<XDataValue> AddFeeders(IReadOnlyList<XDataValue> section, IEnumerable<string> feeders)
+        {
+            const string key = "SL_VSListCable";
+            var values = section.ToList();
+            if (values.Count < 2 || values[0].TypeCode != DxfCode.RegAppName ||
+                !string.Equals(values[0].AsString(), RegAppName, StringComparison.OrdinalIgnoreCase) ||
+                values[1].TypeCode != DxfCode.Int16 || values[1].AsDouble() != FormatVersion)
+            {
+                throw new InvalidOperationException("Для записи SL_VSListCable требуется BobrovXDATA v2.");
+            }
+
+            var names = new List<string>();
+            var positions = new List<int>();
+            var warnings = new List<string>();
+            for (var i = 2; i < values.Count;)
+            {
+                var id = values[i++];
+                if (id.TypeCode != DxfCode.String || i == values.Count)
+                {
+                    throw new InvalidOperationException("Повреждены пары BobrovXDATA.");
+                }
+
+                if (string.Equals(id.AsString()?.Trim(), key, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (values[i].TypeCode != DxfCode.String)
+                    {
+                        throw new InvalidOperationException("SL_VSListCable должен быть строкой.");
+                    }
+
+                    positions.Add(i);
+                    names.AddRange(values[i].AsString()!.Split(';'));
+                }
+
+                i = IsOpenBrace(values[i]) ? SkipList(values, i, warnings) : i + 1;
+            }
+
+            if (warnings.Count != 0)
+            {
+                throw new InvalidOperationException(warnings[0]);
+            }
+
+            var merged = XDataValue.Str(string.Join(";", names.Concat(feeders).Select(n => n.Trim())
+                .Where(n => n.Length != 0).Distinct(StringComparer.Ordinal)));
+            if (positions.Count == 0)
+            {
+                values.Add(XDataValue.Str(key));
+                values.Add(merged);
+            }
+            else
+            {
+                values[positions[0]] = merged;
+                for (var i = positions.Count - 1; i > 0; i--)
+                {
+                    values.RemoveRange(positions[i] - 1, 2);
+                }
+            }
+
+            var error = Validate(values);
+            if (error != null)
+            {
+                throw new InvalidOperationException(key + ": " + error);
+            }
+
+            return values;
+        }
+
+        public static string FeederName(string head, string group) => group.Length == 0 ? head : head + "." + group;
+
+        public static IReadOnlyList<XDataValue> BuildCable(CableRoute cable, Guid deviceId) =>
+            BuildCable(cable.SuperLineName, cable.HeadDeviceName, cable.GroupName, deviceId, cable.SegmentNumber, cable.MountingMethod);
+
         /// <summary>
         /// Builds the complete XDATA of a cable polyline (issue #1, section 3.1.3), starting with
         /// (1001 . "BobrovXDATA") so it can be assigned to <c>Entity.XData</c> as is.
         /// </summary>
-        public static IReadOnlyList<XDataValue> BuildCable(string superLineName, string headDeviceName, string groupName, Guid deviceId)
+        public static IReadOnlyList<XDataValue> BuildCable(string superLineName, string headDeviceName, string groupName, Guid deviceId, int segmentNumber = 1, string mountingMethod = "")
         {
-            var values = BuildCableUnchecked(superLineName, headDeviceName, groupName, deviceId);
+            var values = BuildCableUnchecked(superLineName, headDeviceName, groupName, deviceId, segmentNumber, mountingMethod);
             var error = Validate(values);
             if (error != null)
             {
@@ -158,8 +245,8 @@ namespace VelecCableRouter.Core.XData
             return values;
         }
 
-        /// <summary>Same as <see cref="BuildCable"/> without the limit check (use <see cref="Validate"/>).</summary>
-        public static IReadOnlyList<XDataValue> BuildCableUnchecked(string superLineName, string headDeviceName, string groupName, Guid deviceId)
+        /// <summary>Same as BuildCable without the limit check (use <see cref="Validate"/>).</summary>
+        public static IReadOnlyList<XDataValue> BuildCableUnchecked(string superLineName, string headDeviceName, string groupName, Guid deviceId, int segmentNumber = 1, string mountingMethod = "")
         {
             return new List<XDataValue>
             {
@@ -171,6 +258,11 @@ namespace VelecCableRouter.Core.XData
                 XDataValue.Str(SuperLineNameKey), XDataValue.Str(superLineName),
                 XDataValue.Str(HeadDeviceNameKey), XDataValue.Str(headDeviceName),
                 XDataValue.Str(GroupNameKey), XDataValue.Str(groupName),
+                XDataValue.Str("SYSTEMTYPE"), XDataValue.Str(TemplateCable),
+                XDataValue.Str("CABLE_AutoGen"), XDataValue.Int16(1),
+                XDataValue.Str("CABLE_Name"), XDataValue.Str(FeederName(headDeviceName, groupName)),
+                XDataValue.Str("CABLE_Segment"), XDataValue.Int32(segmentNumber),
+                XDataValue.Str("CABLE_MountingMethod"), XDataValue.Str(mountingMethod),
             };
         }
 

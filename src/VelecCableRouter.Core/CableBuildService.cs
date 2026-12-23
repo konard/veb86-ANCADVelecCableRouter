@@ -67,6 +67,10 @@ namespace VelecCableRouter.Core
         public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
         public IEnumerable<CableRoute> Cables => SuperLines.SelectMany(s => s.Cables);
+
+        public ILookup<string, string> FeedersByHandle() =>
+            Cables.SelectMany(c => c.SuperLineHandles, (c, handle) => (handle, c.FeederName))
+                .ToLookup(pair => pair.handle, pair => pair.FeederName);
     }
 
     /// <summary>
@@ -109,7 +113,7 @@ namespace VelecCableRouter.Core
                 var cables = new List<CableRoute>();
                 foreach (var cable in routing.Cables)
                 {
-                    var error = BobrovXData.Validate(BobrovXData.BuildCableUnchecked(cable.SuperLineName, cable.HeadDeviceName, cable.GroupName, Guid.Empty));
+                    var error = BobrovXData.Validate(BobrovXData.BuildCableUnchecked(cable.SuperLineName, cable.HeadDeviceName, cable.GroupName, Guid.Empty, cable.SegmentNumber, cable.MountingMethod));
                     if (error != null)
                     {
                         diagnostics.Add(Diagnostic.Error($"Кабель группы «{cable.HeadDeviceName}»/«{cable.GroupName}» не создан: {error}", null, cable.Points[0]));

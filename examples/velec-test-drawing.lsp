@@ -1,6 +1,8 @@
 ;;; Creates a small test drawing for VELEC_BUILD_CABLES (issue #1): one superline "ОПС",
 ;;; the head device ППК-1 and three detectors on two groups. Load with APPLOAD, run VELEC_TEST_DRAWING,
-;;; then VELEC_BUILD_CABLES and select everything.
+;;; import schemaALL.json via VELEC_SCHEMA_IMPORT, then VELEC_BUILD_CABLES and select everything.
+;;; Expect four segments for ППК-1.ШС1 (fork at 20, method change at 40) and one for ППК-1.ШС2.
+;;; Only the first corridor line carries both names in SL_VSListCable.
 ;;; Device blocks contain a point on layer CONNECTOR_POINT shifted by (1, 0) from the insertion point:
 ;;; the plugin must route cables to the connector, not to the insertion point.
 
@@ -23,9 +25,10 @@
   (list -3 (cons "BobrovXDATA" data))
 )
 
-(defun velec:route (p1 p2)
+(defun velec:route (p1 p2 method)
   (entmake (list '(0 . "LINE") '(8 . "Трассы") (cons 10 p1) (cons 11 p2)
-                 (velec:xdata "SuperLine" '(("NMO_Name" "ОПС")))))
+                 (velec:xdata "SuperLine" (list '("NMO_Name" "ОПС") '("SL_Name" "ОПС")
+                                               (list "SL_MountingMethod" method)))))
 )
 
 (defun velec:device (name pt pairs)
@@ -44,13 +47,14 @@
     )
   )
   ;; Corridor 0..60 with a branch up at x = 20; connectors are at insertion + (1, 0).
-  (velec:route '(0.0 0.0 0.0) '(60.0 0.0 0.0))
-  (velec:route '(20.0 0.0 0.0) '(20.0 25.0 0.0))
+  (velec:route '(0.0 0.0 0.0) '(40.0 0.0 0.0) "Лоток")
+  (velec:route '(40.0 0.0 0.0) '(60.0 0.0 0.0) "Канал")
+  (velec:route '(20.0 0.0 0.0) '(20.0 25.0 0.0) "Лоток")
   (velec:device "ППК-1" '(-1.0 0.0 0.0) '(("conn_1_SuperLine" "ОПС")))
   (velec:device "ИП-1" '(19.0 25.0 0.0) '(("conn_1_SuperLine" "ОПС") ("conn_1_HeadDevice" "ППК-1") ("conn_1_Group" "ШС1")))
   (velec:device "ИП-2" '(59.0 0.0 0.0) '(("conn_1_SuperLine" "ОПС") ("conn_1_HeadDevice" "ППК-1") ("conn_1_Group" "ШС1")))
   (velec:device "ИП-3" '(39.0 0.0 0.0) '(("conn_1_SuperLine" "ОПС") ("conn_1_HeadDevice" "ППК-1") ("conn_1_Group" "ШС2")))
   (command "_.ZOOM" "_E")
-  (princ "\nТестовый чертёж создан: выполните VELEC_BUILD_CABLES и выберите все объекты.")
+  (princ "\nТестовый чертёж создан: загрузите schemaALL.json через VELEC_SCHEMA_IMPORT, выполните VELEC_BUILD_CABLES и выберите все объекты.")
   (princ)
 )

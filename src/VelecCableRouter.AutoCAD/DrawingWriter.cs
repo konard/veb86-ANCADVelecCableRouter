@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
+using VelecCableRouter.Core.Model;
 using VelecCableRouter.Core.Reporting;
 using VelecCableRouter.Core.Routing;
 using VelecCableRouter.Core.XData;
@@ -51,13 +54,30 @@ namespace VelecCableRouter.AutoCAD
             polyline.Layer = useSuperLineLayer && cable.Layer != null && LayerExists(cable.Layer) ? cable.Layer : CurrentLayerName();
             space.AppendEntity(polyline);
             transaction.AddNewlyCreatedDBObject(polyline, true);
-            var values = BobrovXData.BuildCable(cable.SuperLineName, cable.HeadDeviceName, cable.GroupName, Guid.NewGuid());
-            using (var buffer = new ResultBuffer(values.Select(v => new TypedValue(v.TypeCode, v.Value)).ToArray()))
+            var values = BobrovXData.BuildCable(cable, Guid.NewGuid());
+            WriteXData(polyline, values);
+            return polyline;
+        }
+
+        public void AddFeeders(RawEntity source, IEnumerable<string> feeders)
+        {
+            var values = BobrovXData.AddFeeders(source.XData, feeders);
+            if (values.SequenceEqual(source.XData))
             {
-                polyline.XData = buffer;
+                return;
             }
 
-            return polyline;
+            var handle = new Handle(long.Parse(source.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+            var id = database.GetObjectId(false, handle, 0);
+            WriteXData((Entity)transaction.GetObject(id, OpenMode.ForWrite), values);
+        }
+
+        private static void WriteXData(Entity entity, IReadOnlyList<XDataValue> values)
+        {
+            using (var buffer = new ResultBuffer(values.Select(v => new TypedValue(v.TypeCode, v.Value)).ToArray()))
+            {
+                entity.XData = buffer;
+            }
         }
 
         /// <summary>Replaces the geometry of the debug layer of one superline in the current space.</summary>

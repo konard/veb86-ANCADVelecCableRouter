@@ -23,6 +23,43 @@ namespace VelecCableRouter.Core.Tests
         };
 
         [Fact]
+        public void Issue8_SplitsAtMethodChangeAndListsFeedersOnlyOnTraversedObjects()
+        {
+            RawEntity Section(string handle, int start, int end, string method)
+            {
+                var data = Header("SuperLine");
+                data.AddRange(new[] { XDataValue.Str("SL_Name"), XDataValue.Str("ОПС"),
+                    XDataValue.Str("SL_MountingMethod"), XDataValue.Str(method) });
+                return RawEntity.Line(handle, P(start, 0), P(end, 0), data);
+            }
+
+            var first = Section("A", 0, 4, "Лоток");
+            var result = CableBuildService.Build(new[]
+            {
+                first, Section("B", 4, 10, "Лоток"), Section("C", 15, 10, "Канал"), Section("D", 15, 20, "Канал"),
+                Head("ЩО1", P(0, 0), "ОПС"),
+                Device("С1", P(15, 0), "ОПС", "ЩО1", "1"),
+                Device("С2", P(10, 0), "ОПС", "ЩО1", "2"),
+            });
+
+            var routes = result.Cables.ToList();
+            Assert.Equal(new[] { 10.0, 5.0, 10.0 }, routes.Select(c => c.Length));
+            var records = routes.Select(c => BobrovXData.Parse(BobrovXData.BuildCable(c, Guid.NewGuid()))).ToList();
+            Assert.All(records, r => Assert.True(r.IsTemplate("Cable")));
+            Assert.Equal(new[] { "ЩО1.1", "ЩО1.1", "ЩО1.2" }, records.Select(r => r.GetText("CABLE_Name")));
+            Assert.Equal(new[] { "1", "2", "1" }, records.Select(r => r.GetText("CABLE_Segment")));
+            Assert.Equal(new[] { "Лоток", "Канал", "Лоток" }, records.Select(r => r.GetText("CABLE_MountingMethod")));
+
+            var feeders = result.FeedersByHandle();
+            Assert.Equal(new[] { "ЩО1.1", "ЩО1.2" }, feeders["B"]);
+            Assert.Equal("ЩО1.1", Assert.Single(feeders["C"]));
+            Assert.Empty(feeders["D"]);
+            var updated = BobrovXData.AddFeeders(first.XData, feeders["A"]);
+            Assert.Equal("ЩО1.1;ЩО1.2", BobrovXData.Parse(updated).GetText("SL_VSListCable"));
+            Assert.Equal(updated, BobrovXData.AddFeeders(updated, feeders["A"]));
+        }
+
+        [Fact]
         public void EachSuperLine_IsProcessedIndependently()
         {
             var result = CableBuildService.Build(TwoSuperLines());
@@ -86,7 +123,7 @@ namespace VelecCableRouter.Core.Tests
         public void CableXData_FollowsContract()
         {
             var cable = CableBuildService.Build(TwoSuperLines()).Cables.First();
-            var record = BobrovXData.Parse(BobrovXData.BuildCable(cable.SuperLineName, cable.HeadDeviceName, cable.GroupName, Guid.NewGuid()));
+            var record = BobrovXData.Parse(BobrovXData.BuildCable(cable, Guid.NewGuid()));
 
             Assert.Equal(BobrovXDataFormat.V2, record.Format);
             Assert.True(record.IsTemplate(BobrovXData.TemplateCable));
