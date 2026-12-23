@@ -1,10 +1,12 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
 using VelecCableRouter.Core;
+using VelecCableRouter.Core.Model;
 using VelecCableRouter.Core.Reporting;
 using AcApplication = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 
@@ -195,6 +197,12 @@ namespace VelecCableRouter.AutoCAD
 
                 var entities = AutoCadEntityReader.Read(transaction, AutoCadEntityReader.Ids(selection));
                 result = CableBuildService.Build(entities, options);
+                if (diagnostics)
+                {
+                    editor.WriteMessage("\nБлоков с BobrovXDATA: {0}, распознано устройств: {1}.\n",
+                        entities.Count(entity => entity.Kind == RawEntityKind.BlockReference), result.Model.Devices.Count);
+                }
+
                 var writer = new DrawingWriter(database, transaction);
                 writer.EnsureRegApp();
                 var feeders = result.FeedersByHandle();
