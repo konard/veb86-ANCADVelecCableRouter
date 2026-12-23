@@ -66,8 +66,9 @@ namespace VelecCableRouter.Core.Model
                 return record.GetText(BobrovXData.TemplateKey);
             }
 
-            // The palette can show the VCAM template default without writing SYSTEMTYPE to the drawing.
-            return record.GetText("SYSTEMTYPE") ?? (record.IsTemplate("VCAM") ? BobrovXData.TemplateDevice : null);
+            // The palette can show a template default without writing SYSTEMTYPE to the drawing.
+            return record.GetText("SYSTEMTYPE") ?? 
+                (record.IsTemplate("VCAM") || record.IsTemplate("Electrical") ? BobrovXData.TemplateDevice : null);
         }
 
         /// <summary>

@@ -153,7 +153,7 @@ dotnet run --project examples/VelecCableRouter.Sample -- sample-output
   `BlockTransform`), иначе `BlockReference.Position`; Z отбрасывается. Необязательные `RiserName` и
   `Elevation` описывают стояк.
 * Для `TEMPLATE = SuperLine`, `Device` или `Cable` роль задаёт сам шаблон. Для других шаблонов
-  роль задаёт сохранённый `SYSTEMTYPE`. Шаблон `VCAM` из схемы палитры по умолчанию имеет роль `Device`,
+  роль задаёт сохранённый `SYSTEMTYPE`. Шаблоны `VCAM` и `Electrical` из схемы палитры по умолчанию имеют роль `Device`,
   в том числе когда `SYSTEMTYPE` ещё не записан в XDATA.
 * Формат XDATA определяется как в acadPaletteSetXDATA: нет секции — объект не участвует; v1 (без `(1070 . 2)`) —
   предупреждение, объект не читается; версия > 2 — читается с предупреждением. Идентификаторы

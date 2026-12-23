@@ -23,6 +23,63 @@ namespace VelecCableRouter.Core.Tests
         };
 
         [Fact]
+        public void Issue11_ElectricalBlocksWithoutSystemTypeRouteAtTheirBoundaries()
+        {
+            // Rounded DXF coordinates. The second consumer has no name, the head has no conn fields.
+            var head = Header("Electrical");
+            head.AddRange(new[] { XDataValue.Str("NMO_BaseName"), XDataValue.Str("ЩР1") });
+            var connection = new[]
+            {
+                XDataValue.Str("conn_1_SL"), XDataValue.Str("ЭМ"),
+                XDataValue.Str("conn_1_HeadDev"), XDataValue.Str("ЩР1"),
+                XDataValue.Str("conn_1_HeadGroup"), XDataValue.Str("1"),
+            };
+            var load = Header("Electrical");
+            load.AddRange(connection);
+            var namedLoad = Header("Electrical");
+            namedLoad.AddRange(new[] { XDataValue.Str("NMO_BaseName"), XDataValue.Str("OTOR") });
+            namedLoad.AddRange(connection);
+            var line = Header("SuperLine");
+            line.AddRange(new[] { XDataValue.Str("SL_Name"), XDataValue.Str("ЭМ"),
+                XDataValue.Str("SL_MountingMethod"), XDataValue.Str("в трубе") });
+
+            var result = CableBuildService.Build(new[]
+            {
+                RawEntity.Block("2A4", P(2208.664, 1267.080), namedLoad,
+                    extents: new Bounds2D(2201.927, 1253.436, 2215.401, 1267.080)),
+                RawEntity.Block("2AB", P(2230.944, 1267.080), load,
+                    extents: new Bounds2D(2224.207, 1253.436, 2237.681, 1267.080)),
+                RawEntity.Block("2E3", P(2219.751, 1208.564), head,
+                    extents: new Bounds2D(2208.376, 1203.429, 2231.127, 1213.699)),
+                RawEntity.Line("304", P(2208.664, 1253.436), P(2211.048, 1213.699), line),
+                RawEntity.Line("305", P(2230.944, 1253.436), P(2230.944, 1231.945), line),
+                RawEntity.Line("306", P(2230.944, 1231.945), P(2210.029, 1230.691), line),
+            });
+
+            var report = Assert.Single(result.SuperLines);
+            Assert.Single(report.Groups);
+            Assert.Equal(0, report.ErrorCount);
+            Assert.Equal(3, report.Cables.Count);
+            Assert.All(report.Cables, cable =>
+            {
+                Assert.Equal("ЩР1.1", cable.FeederName);
+                Assert.Equal("в трубе", cable.MountingMethod);
+            });
+            var points = report.Cables.SelectMany(c => c.Points).ToList();
+            Assert.Contains(P(2219.751, 1208.564), points);
+            Assert.Contains(P(2208.664, 1267.080), points);
+            Assert.Contains(P(2230.944, 1267.080), points);
+        }
+
+        [Fact]
+        public void Issue11_ExplicitSystemTypeOverridesElectricalDefault()
+        {
+            var data = Header("Electrical");
+            data.AddRange(new[] { XDataValue.Str("SYSTEMTYPE"), XDataValue.Str("Cable") });
+            Assert.Empty(DrawingModelReader.Read(new[] { RawEntity.Block("B", P(0, 0), data) }).Devices);
+        }
+
+        [Fact]
         public void Issue8_SplitsAtMethodChangeAndListsFeedersOnlyOnTraversedObjects()
         {
             RawEntity Section(string handle, int start, int end, string method)
